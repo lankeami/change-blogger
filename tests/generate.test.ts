@@ -772,7 +772,7 @@ describe("generateMarkdownReport", () => {
 // ── Issue #24: extractDevelopers ───────────────────────────────────────────
 
 describe("extractDevelopers", () => {
-  it("returns unique developers sorted alphabetically by login", () => {
+  it("returns unique developers sorted alphabetically (falls back to login when no name)", () => {
     const releases = [
       {
         id: 1, repoName: "repo-a", repoUrl: "", tagName: "v1.0.0",
@@ -820,6 +820,64 @@ describe("extractDevelopers", () => {
 
   it("returns an empty array when there are no releases", () => {
     expect(extractDevelopers([])).toEqual([]);
+  });
+
+  it("sorts by display name instead of login when resolveUser provides names", () => {
+    const releases = [
+      {
+        id: 1, repoName: "repo-a", repoUrl: "", tagName: "v1.0.0",
+        name: "R1", body: "", htmlUrl: "", publishedAt: "2026-06-01T00:00:00Z",
+        isDraft: false, isPrerelease: false,
+        author: { login: "zlogin", avatarUrl: "https://avatars/3", htmlUrl: "https://github.com/zlogin" },
+      },
+      {
+        id: 2, repoName: "repo-b", repoUrl: "", tagName: "v2.0.0",
+        name: "R2", body: "", htmlUrl: "", publishedAt: "2026-06-02T00:00:00Z",
+        isDraft: false, isPrerelease: false,
+        author: { login: "alogin", avatarUrl: "https://avatars/1", htmlUrl: "https://github.com/alogin" },
+      },
+    ];
+
+    // zlogin has display name "Alice" (sorts first by name)
+    // alogin has display name "Zara" (sorts last by name)
+    // If sorted by login: alogin, zlogin
+    // If sorted by display name: Alice (zlogin), Zara (alogin)
+    const resolveUser = (login: string) => {
+      if (login === "zlogin") return { name: "Alice", avatarUrl: "https://avatars/3", htmlUrl: "https://github.com/zlogin" };
+      if (login === "alogin") return { name: "Zara", avatarUrl: "https://avatars/1", htmlUrl: "https://github.com/alogin" };
+      return undefined;
+    };
+
+    const devs = extractDevelopers(releases, resolveUser);
+    expect(devs).toHaveLength(2);
+    // Sorted by display name: Alice (zlogin) before Zara (alogin)
+    expect(devs[0].login).toBe("zlogin");
+    expect(devs[0].name).toBe("Alice");
+    expect(devs[1].login).toBe("alogin");
+    expect(devs[1].name).toBe("Zara");
+  });
+
+  it("falls back to login for sorting when display name is null", () => {
+    const releases = [
+      {
+        id: 1, repoName: "repo-a", repoUrl: "", tagName: "v1.0.0",
+        name: "R1", body: "", htmlUrl: "", publishedAt: "2026-06-01T00:00:00Z",
+        isDraft: false, isPrerelease: false,
+        author: { login: "zara", avatarUrl: "https://avatars/3", htmlUrl: "https://github.com/zara" },
+      },
+      {
+        id: 2, repoName: "repo-b", repoUrl: "", tagName: "v2.0.0",
+        name: "R2", body: "", htmlUrl: "", publishedAt: "2026-06-02T00:00:00Z",
+        isDraft: false, isPrerelease: false,
+        author: { login: "alice", avatarUrl: "https://avatars/1", htmlUrl: "https://github.com/alice" },
+      },
+    ];
+
+    // No resolveUser — names are null, should fall back to login
+    const devs = extractDevelopers(releases);
+    expect(devs).toHaveLength(2);
+    expect(devs[0].login).toBe("alice");
+    expect(devs[1].login).toBe("zara");
   });
 });
 
