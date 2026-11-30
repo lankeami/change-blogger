@@ -29,7 +29,7 @@ const BUCKET_LABELS: Record<TimeBucket, string> = {
   older: "Older",
 };
 
-/** Extract unique developers from releases, sorted alphabetically by login. */
+/** Extract unique developers from releases, sorted alphabetically by display name (falls back to login). */
 export function extractDevelopers(
   releases: Release[],
   resolveUser?: ResolveUser,
@@ -47,9 +47,11 @@ export function extractDevelopers(
       });
     }
   }
-  return [...seen.values()].sort((a, b) =>
-    a.login.toLowerCase().localeCompare(b.login.toLowerCase()),
-  );
+  return [...seen.values()].sort((a, b) => {
+    const aSort = (a.name ?? a.login).toLowerCase();
+    const bSort = (b.name ?? b.login).toLowerCase();
+    return aSort.localeCompare(bSort);
+  });
 }
 
 function toCardData(
