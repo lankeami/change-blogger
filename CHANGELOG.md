@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-11-30
+
+- [0dc2ba9](https://github.com/lankeami/change-blogger/commit/0dc2ba964f27b5f5d615d8b0ddeecc51f085d8eb) Sort developer sidebar by display name instead of login
+  Fixes #28
+
 ## 2026-11-20
 
 - [60925c9](https://github.com/lankeami/change-blogger/commit/60925c91c5cb9fe0a746ad4098fe44395258cce1) Fix developer sidebar: use pill design, show display names, include mentioned releases
