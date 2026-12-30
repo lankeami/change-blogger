@@ -101,6 +101,8 @@
     var tbody = $("issues-tbody");
     var rowTpl = $("issue-row-template");
     var headers = document.querySelectorAll("#issues-table th[data-sort]");
+    var SORT_KEYS = {};
+    headers.forEach(function (th) { SORT_KEYS[th.dataset.sort] = 1; });
 
     var FILTERS = {
       q: "filter-search", repo: "filter-repo", state: "filter-state",
@@ -133,7 +135,7 @@
     function readUrl() {
       var p = new URLSearchParams(location.search);
       Object.keys(FILTERS).forEach(function (k) { if (p.has(k)) $(FILTERS[k]).value = p.get(k); });
-      if (p.get("sort")) state.sort = p.get("sort");
+      if (SORT_KEYS.hasOwnProperty(p.get("sort"))) state.sort = p.get("sort");
       if (p.get("dir") === "asc" || p.get("dir") === "desc") state.dir = p.get("dir");
       state.page = Math.max(1, parseInt(p.get("page"), 10) || 1);
       var size = parseInt(p.get("size"), 10);
