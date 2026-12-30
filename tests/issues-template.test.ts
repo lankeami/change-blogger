@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { join, dirname } from "node:path";
 import { tmpdir } from "node:os";
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync } from "node:fs";
@@ -366,6 +366,47 @@ describe("generateSite issues page", () => {
     const page = readFileSync(join(outputDir, "issues.html"), "utf-8");
     const m = page.match(/<script[^>]*id="issues-data"[^>]*>([\s\S]*?)<\/script>/);
     expect(JSON.parse(m![1])).toEqual([]);
+  });
+
+  async function generateAndReadIssues(issuesPath?: string): Promise<unknown> {
+    await generateSite({
+      dataPath,
+      outputDir,
+      templatesDir,
+      siteTitle: "Test Changelog",
+      siteUrl: "https://example.com",
+      ...(issuesPath ? { issuesPath } : {}),
+    });
+    const page = readFileSync(join(outputDir, "issues.html"), "utf-8");
+    const m = page.match(/<script[^>]*id="issues-data"[^>]*>([\s\S]*?)<\/script>/);
+    return JSON.parse(m![1]);
+  }
+
+  it("renders an empty table when issues.json has a non-array issues field", async () => {
+    freshDir("issues-gen-null-test-");
+    writeFileSync(join(dirname(dataPath), "issues.json"), JSON.stringify({ issues: null }));
+    expect(await generateAndReadIssues()).toEqual([]);
+  });
+
+  it("reads issues from a custom issuesPath", async () => {
+    freshDir("issues-gen-custom-test-");
+    const custom = join(dirname(dataPath), "elsewhere.json");
+    writeFileSync(custom, JSON.stringify({ org: ORG, generatedAt: "x", issues: [issues[0]] }));
+    const data = (await generateAndReadIssues(custom)) as Array<Record<string, unknown>>;
+    expect(data.map((d) => d.number)).toEqual([issues[0].number]);
+  });
+
+  it("warns and still builds the site when issues.json is malformed", async () => {
+    freshDir("issues-gen-corrupt-test-");
+    writeFileSync(join(dirname(dataPath), "issues.json"), '{"issues": [');
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      expect(await generateAndReadIssues()).toEqual([]);
+      expect(existsSync(join(outputDir, "index.html"))).toBe(true);
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining("issues.json"));
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   it("adds an Issues nav link to the index and nested pages", async () => {
