@@ -155,6 +155,19 @@ describe("issues table client script", () => {
     expect(link.textContent).toBe("api-service");
   });
 
+  it("falls back to # for https links outside github.com", () => {
+    const { rows } = boot([
+      issue({
+        title: "Offsite",
+        htmlUrl: "https://evil.example/acme/issues/1",
+        repoUrl: "https://github.com.evil.example/acme",
+      }),
+    ]);
+    const r = rows()[0];
+    expect(r.querySelector(".issue-title-link")!.getAttribute("href")).toBe("#");
+    expect(r.querySelector(".issue-repo-link")!.getAttribute("href")).toBe("#");
+  });
+
   it("sorts by created date descending by default", () => {
     const { titles, th } = boot(base);
     expect(titles()).toEqual(["Bad link", "Crash on startup", "Dark mode toggle"]);
