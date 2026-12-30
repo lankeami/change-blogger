@@ -112,7 +112,8 @@
     };
     var state = { sort: "createdAt", dir: "desc", page: 1, size: 50 };
 
-    function safeUrl(u) { return /^https:\/\//.test(u || "") ? u : "#"; }
+    // Issue and repo links always come from GitHub; anything else is suspect.
+    function safeUrl(u) { return /^https:\/\/github\.com\//.test(u || "") ? u : "#"; }
     function day(iso) { return iso ? String(iso).slice(0, 10) : ""; }
 
     function fillSelect(id, values) {
