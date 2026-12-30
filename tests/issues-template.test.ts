@@ -241,6 +241,25 @@ describe("issues.eta template", () => {
     expect(titles).toContain('</script><script>alert("xss")</script>');
   });
 
+  it("escapes &, U+2028 and U+2029 in embedded JSON and round-trips them", () => {
+    const tricky = "Fish &amp; chips \u2028line\u2029para";
+    const renderer = createRenderer(templatesDir);
+    const page = renderer.renderPage("issues", {
+      siteTitle: "Test Changelog",
+      pageTitle: "Issues",
+      basePath: "./",
+      org: ORG,
+      repos: [],
+      generatedAt: "2026-12-30T12:00:00Z",
+      issues: [{ ...issues[0], title: tricky }],
+    });
+    const body = page.match(/<script[^>]*id="issues-data"[^>]*>([\s\S]*?)<\/script>/)![1];
+    expect(body).not.toContain("&");
+    expect(body).not.toContain("\u2028");
+    expect(body).not.toContain("\u2029");
+    expect(JSON.parse(body)[0].title).toBe(tricky);
+  });
+
   it("renders filter controls for author, assignee, state, repo, label, dates, and text", () => {
     for (const id of [
       "filter-author",
