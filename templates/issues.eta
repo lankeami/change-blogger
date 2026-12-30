@@ -23,27 +23,29 @@
     .split(String.fromCharCode(0x2029)).join("\\u2029");
 %>
 <div class="issues-page">
-  <h1 class="page-title">Issues</h1>
-  <p class="issues-summary"><span id="issues-count"><%= compact.length %></span> issues across <%= org %></p>
+  <div class="issues-header">
+    <h1 class="page-heading">Issues</h1>
+    <p class="issues-summary"><span id="issues-count"><%= compact.length %></span> issues across <%= org %></p>
+  </div>
 
   <form class="issues-filters" id="issues-filters" onsubmit="return false">
-    <label>Search <input type="search" id="filter-search" placeholder="Title, #number, repo"></label>
-    <label>Repo <select id="filter-repo"><option value="">All</option></select></label>
-    <label>State
+    <label class="issues-filter-search"><span>Search</span><input type="search" id="filter-search" class="search-input" placeholder="Search issues by title, #number, repo, author, or label..."></label>
+    <label><span>Repo</span> <select id="filter-repo"><option value="">All</option></select></label>
+    <label><span>State</span>
       <select id="filter-state">
         <option value="">All</option>
         <option value="open">Open</option>
         <option value="closed">Closed</option>
       </select>
     </label>
-    <label>Author <select id="filter-author"><option value="">All</option></select></label>
-    <label>Assignee <select id="filter-assignee"><option value="">All</option></select></label>
-    <label>Label <select id="filter-label"><option value="">All</option></select></label>
-    <label>Created from <input type="date" id="filter-created-from"></label>
-    <label>Created to <input type="date" id="filter-created-to"></label>
-    <label>Closed from <input type="date" id="filter-closed-from"></label>
-    <label>Closed to <input type="date" id="filter-closed-to"></label>
-    <button type="button" id="filter-reset">Reset</button>
+    <label><span>Author</span> <select id="filter-author"><option value="">All</option></select></label>
+    <label><span>Assignee</span> <select id="filter-assignee"><option value="">All</option></select></label>
+    <label><span>Label</span> <select id="filter-label"><option value="">All</option></select></label>
+    <label><span>Created from</span> <input type="date" id="filter-created-from"></label>
+    <label><span>Created to</span> <input type="date" id="filter-created-to"></label>
+    <label><span>Closed from</span> <input type="date" id="filter-closed-from"></label>
+    <label><span>Closed to</span> <input type="date" id="filter-closed-to"></label>
+    <button type="button" id="filter-reset" class="issues-btn">Reset</button>
   </form>
 
   <div class="issues-table-wrap">
@@ -66,10 +68,10 @@
   </div>
 
   <div class="issues-pagination">
-    <button type="button" id="page-prev">Previous</button>
+    <button type="button" id="page-prev" class="issues-btn">&larr; Previous</button>
     <span id="page-info"></span>
-    <button type="button" id="page-next">Next</button>
-    <label>Per page
+    <button type="button" id="page-next" class="issues-btn">Next &rarr;</button>
+    <label class="issues-page-size">Per page
       <select id="page-size">
         <option value="25">25</option>
         <option value="50" selected>50</option>
@@ -81,7 +83,7 @@
 
   <template id="issue-row-template">
     <tr>
-      <td class="col-repo"><a class="issue-repo-link" target="_blank" rel="noopener noreferrer"></a></td>
+      <td class="col-repo"><a class="issue-repo-link repo-badge" target="_blank" rel="noopener noreferrer"></a></td>
       <td class="col-number"></td>
       <td class="col-title"><a class="issue-title-link" target="_blank" rel="noopener noreferrer"></a></td>
       <td class="col-author"></td>
@@ -181,7 +183,7 @@
     function rowFor(i) {
       var tr = rowTpl.content.firstElementChild.cloneNode(true);
       var repo = tr.querySelector(".issue-repo-link");
-      repo.href = safeUrl(i.repoUrl); repo.textContent = i.repoName;
+      repo.href = safeUrl(i.repoUrl); repo.textContent = i.repoName; repo.title = i.repoName;
       var title = tr.querySelector(".issue-title-link");
       title.href = safeUrl(i.htmlUrl); title.textContent = i.title;
       tr.querySelector(".col-number").textContent = "#" + i.number;
@@ -193,7 +195,9 @@
         s.className = "issue-label"; s.textContent = l; labels.appendChild(s);
       });
       var st = tr.querySelector(".col-state");
-      st.textContent = i.state; st.className += " issue-state-" + (i.state === "closed" ? "closed" : "open");
+      var badge = document.createElement("span");
+      badge.className = "issue-state issue-state-" + (i.state === "closed" ? "closed" : "open");
+      badge.textContent = i.state; st.appendChild(badge);
       tr.querySelector(".col-created").textContent = day(i.createdAt);
       tr.querySelector(".col-closed").textContent = day(i.closedAt);
       return tr;
