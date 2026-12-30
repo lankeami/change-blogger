@@ -279,7 +279,7 @@ describe("issues.eta template", () => {
 
 describe("generateSite issues page", () => {
   const templatesDir = join(process.cwd(), "templates");
-  let tmpDir: string;
+  const tmpDirs: string[] = [];
   let outputDir: string;
   let dataPath: string;
 
@@ -315,7 +315,8 @@ describe("generateSite issues page", () => {
   };
 
   function freshDir(prefix: string): void {
-    tmpDir = mkdtempSync(join(tmpdir(), prefix));
+    const tmpDir = mkdtempSync(join(tmpdir(), prefix));
+    tmpDirs.push(tmpDir);
     const dataDir = join(tmpDir, "data");
     mkdirSync(dataDir);
     outputDir = join(tmpDir, "site");
@@ -325,7 +326,7 @@ describe("generateSite issues page", () => {
   }
 
   afterAll(() => {
-    if (tmpDir) rmSync(tmpDir, { recursive: true, force: true });
+    for (const dir of tmpDirs) rmSync(dir, { recursive: true, force: true });
   });
 
   it("writes issues.html from data/issues.json with each issue embedded", async () => {
