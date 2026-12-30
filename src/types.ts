@@ -72,7 +72,13 @@ export interface DeveloperInfo {
   htmlUrl: string;
 }
 
-/** An issue from any repo in the org, for the issues page (issue #31). */
+/**
+ * An issue from any repo in the org, for the issues page (issue #31).
+ *
+ * stateReason, updatedAt and commentCount are not shown by issues.eta (it
+ * drops them from the embedded payload). They are kept in issues.json on
+ * purpose, as raw data for future columns and other consumers of the file.
+ */
 export interface OrgIssue {
   repoName: string;
   /** Link out to the repository on GitHub. */
