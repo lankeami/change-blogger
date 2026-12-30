@@ -107,11 +107,21 @@ export interface GenerateOptions {
   issuesPath?: string;
 }
 
-/** Read issues.json if present; a missing file yields an empty list (issue #31). */
+/**
+ * Read issues.json if present. A missing or unreadable file yields an empty
+ * list so the rest of the site still builds (issue #31).
+ */
 function loadIssues(issuesPath: string): OrgIssue[] {
   if (!existsSync(issuesPath)) return [];
-  const data: IssuesData = JSON.parse(readFileSync(issuesPath, "utf-8"));
-  return Array.isArray(data.issues) ? data.issues : [];
+  let data: Partial<IssuesData> | null;
+  try {
+    data = JSON.parse(readFileSync(issuesPath, "utf-8"));
+  } catch (err) {
+    const reason = err instanceof Error ? err.message : String(err);
+    console.warn(`Could not parse ${issuesPath} (issues.json); rendering no issues: ${reason}`);
+    return [];
+  }
+  return Array.isArray(data?.issues) ? data.issues : [];
 }
 
 export async function generateSite(options: GenerateOptions): Promise<void> {
