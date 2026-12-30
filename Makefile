@@ -1,6 +1,9 @@
 -include .env
 export
 
+# Own variable (not PORT) so a globally exported PORT does not hijack the dev server.
+SERVE_PORT ?= 11080
+
 .PHONY: clean build fetch generate site serve test local report report-generate upload report-upload
 
 local: clean site serve
@@ -20,7 +23,7 @@ generate: build
 site: build fetch generate
 
 serve:
-	python3 -m http.server $(or $(PORT),8000) -d site
+	python3 -m http.server $(SERVE_PORT) -d site
 
 test:
 	npx vitest run

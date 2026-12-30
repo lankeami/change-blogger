@@ -62,7 +62,7 @@ This writes release data to `data/releases.json` and issue data to `data/issues.
 
 ```sh
 make site    # build, fetch, and generate into site/
-make serve   # serve site/ at http://localhost:8000
+make serve   # serve site/ at http://localhost:11080 (override: make serve SERVE_PORT=11081)
 ```
 
 ## Issues Page
