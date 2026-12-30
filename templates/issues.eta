@@ -3,7 +3,7 @@
   var compact = (it.issues || []).map(function (i) {
     return {
       repoName: i.repoName,
-      repoUrl: "https://github.com/" + encodeURIComponent(org) + "/" + encodeURIComponent(i.repoName),
+      repoUrl: i.repoUrl || ("https://github.com/" + encodeURIComponent(org) + "/" + encodeURIComponent(i.repoName)),
       number: i.number,
       title: i.title,
       htmlUrl: i.htmlUrl,
