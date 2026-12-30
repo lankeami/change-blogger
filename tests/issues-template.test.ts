@@ -283,6 +283,20 @@ describe("issues.eta template", () => {
   });
 });
 
+describe("layout Issues nav link", () => {
+  it("renders a plain issues.html link when basePath is omitted", () => {
+    const page = createRenderer(join(process.cwd(), "templates")).renderPage("issues", {
+      siteTitle: "Test Changelog",
+      pageTitle: "Issues",
+      org: ORG,
+      repos: [],
+      issues: [],
+    });
+    expect(page).not.toContain("undefinedissues.html");
+    expect(page).toMatch(/<a\b[^>]*href="issues\.html"[^>]*class="nav-issues/);
+  });
+});
+
 // ── Issue #31: issues.html generation + nav link ────────────────────────────
 
 describe("generateSite issues page", () => {
