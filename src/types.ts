@@ -69,3 +69,24 @@ export interface DeveloperInfo {
   avatarUrl: string;
   htmlUrl: string;
 }
+
+/** An issue from any repo in the org, for the issues page (issue #31). */
+export interface OrgIssue {
+  repoName: string;
+  /** Link out to the repository on GitHub. */
+  repoUrl: string;
+  number: number;
+  title: string;
+  /** Link out to the issue on GitHub. */
+  htmlUrl: string;
+  state: "open" | "closed";
+  stateReason: string | null;
+  author: string;
+  assignees: string[];
+  labels: string[];
+  createdAt: string;
+  /** null while the issue is open. */
+  closedAt: string | null;
+  updatedAt: string;
+  commentCount: number;
+}

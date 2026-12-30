@@ -1,0 +1,213 @@
+import { describe, it, expect, vi } from "vitest";
+import type { Octokit } from "@octokit/rest";
+import { fetchOrgIssues } from "../src/github.js";
+import type { OrgIssue } from "../src/types.js";
+
+type Page = { data: unknown[] };
+
+interface FakeRepo {
+  name: string;
+  html_url: string;
+  archived: boolean;
+}
+
+function rawIssue(overrides: Record<string, unknown> = {}) {
+  return {
+    number: 1,
+    title: "Something is broken",
+    html_url: "https://github.com/acme/alpha/issues/1",
+    state: "open",
+    state_reason: null,
+    user: { login: "alice" },
+    assignees: [{ login: "bob" }],
+    labels: [{ name: "bug" }, "triage"],
+    created_at: "2026-01-01T00:00:00Z",
+    closed_at: null,
+    updated_at: "2026-01-02T00:00:00Z",
+    comments: 3,
+    ...overrides,
+  };
+}
+
+/**
+ * Builds a fake Octokit whose paginate.iterator yields the configured pages
+ * for repos.listForOrg and issues.listForRepo (keyed by repo name).
+ */
+function fakeOctokit(
+  repoPages: FakeRepo[][],
+  issuePagesByRepo: Record<string, unknown[][]>
+) {
+  const listForOrg = vi.fn();
+  const listForRepo = vi.fn();
+  const calls: Array<{ fn: unknown; params: Record<string, unknown> }> = [];
+
+  async function* iterate(pages: unknown[][]): AsyncGenerator<Page> {
+    for (const data of pages) yield { data };
+  }
+
+  const iterator = vi.fn((fn: unknown, params: Record<string, unknown>) => {
+    calls.push({ fn, params });
+    if (fn === listForOrg) return iterate(repoPages);
+    if (fn === listForRepo) {
+      return iterate(issuePagesByRepo[params.repo as string] ?? []);
+    }
+    throw new Error("unexpected endpoint");
+  });
+
+  const octokit = {
+    paginate: { iterator },
+    rest: {
+      repos: { listForOrg },
+      issues: { listForRepo },
+    },
+  } as unknown as Octokit;
+
+  return { octokit, calls, listForOrg, listForRepo };
+}
+
+const repo = (name: string, archived = false): FakeRepo => ({
+  name,
+  html_url: `https://github.com/acme/${name}`,
+  archived,
+});
+
+describe("fetchOrgIssues", () => {
+  it("maps raw issues to OrgIssue objects", async () => {
+    const { octokit } = fakeOctokit([[repo("alpha")]], {
+      alpha: [[rawIssue()]],
+    });
+
+    const issues = await fetchOrgIssues(octokit, "acme", []);
+
+    const expected: OrgIssue = {
+      repoName: "alpha",
+      repoUrl: "https://github.com/acme/alpha",
+      number: 1,
+      title: "Something is broken",
+      htmlUrl: "https://github.com/acme/alpha/issues/1",
+      state: "open",
+      stateReason: null,
+      author: "alice",
+      assignees: ["bob"],
+      labels: ["bug", "triage"],
+      createdAt: "2026-01-01T00:00:00Z",
+      closedAt: null,
+      updatedAt: "2026-01-02T00:00:00Z",
+      commentCount: 3,
+    };
+    expect(issues).toEqual([expected]);
+  });
+
+  it("maps closed issues with closedAt and stateReason", async () => {
+    const { octokit } = fakeOctokit([[repo("alpha")]], {
+      alpha: [
+        [
+          rawIssue({
+            state: "closed",
+            state_reason: "completed",
+            closed_at: "2026-02-01T00:00:00Z",
+          }),
+        ],
+      ],
+    });
+
+    const [issue] = await fetchOrgIssues(octokit, "acme", []);
+
+    expect(issue.state).toBe("closed");
+    expect(issue.stateReason).toBe("completed");
+    expect(issue.closedAt).toBe("2026-02-01T00:00:00Z");
+  });
+
+  it("requests all issue states with per_page 100 for each repo", async () => {
+    const { octokit, calls, listForRepo, listForOrg } = fakeOctokit(
+      [[repo("alpha")]],
+      { alpha: [[rawIssue()]] }
+    );
+
+    await fetchOrgIssues(octokit, "acme", []);
+
+    const orgCall = calls.find((c) => c.fn === listForOrg);
+    expect(orgCall?.params).toMatchObject({ org: "acme" });
+
+    const issueCall = calls.find((c) => c.fn === listForRepo);
+    expect(issueCall?.params).toMatchObject({
+      owner: "acme",
+      repo: "alpha",
+      state: "all",
+      per_page: 100,
+    });
+  });
+
+  it("collects issues across multiple pages and repos", async () => {
+    const { octokit } = fakeOctokit([[repo("alpha")], [repo("beta")]], {
+      alpha: [
+        [rawIssue({ number: 1 })],
+        [rawIssue({ number: 2 })],
+      ],
+      beta: [[rawIssue({ number: 7 })]],
+    });
+
+    const issues = await fetchOrgIssues(octokit, "acme", []);
+
+    expect(
+      issues.map((i) => `${i.repoName}#${i.number}`).sort()
+    ).toEqual(["alpha#1", "alpha#2", "beta#7"]);
+  });
+
+  it("excludes pull requests", async () => {
+    const { octokit } = fakeOctokit([[repo("alpha")]], {
+      alpha: [
+        [
+          rawIssue({ number: 1 }),
+          rawIssue({
+            number: 2,
+            pull_request: { url: "https://api.github.com/repos/acme/alpha/pulls/2" },
+          }),
+        ],
+      ],
+    });
+
+    const issues = await fetchOrgIssues(octokit, "acme", []);
+
+    expect(issues.map((i) => i.number)).toEqual([1]);
+  });
+
+  it("skips excluded and archived repos without fetching their issues", async () => {
+    const { octokit, calls, listForRepo } = fakeOctokit(
+      [[repo("alpha"), repo("secret"), repo("old", true)]],
+      {
+        alpha: [[rawIssue({ number: 1 })]],
+        secret: [[rawIssue({ number: 2 })]],
+        old: [[rawIssue({ number: 3 })]],
+      }
+    );
+
+    const issues = await fetchOrgIssues(octokit, "acme", ["secret"]);
+
+    expect(issues.map((i) => i.repoName)).toEqual(["alpha"]);
+    const fetchedRepos = calls
+      .filter((c) => c.fn === listForRepo)
+      .map((c) => c.params.repo);
+    expect(fetchedRepos).toEqual(["alpha"]);
+  });
+
+  it("handles missing user, assignees, and labels gracefully", async () => {
+    const { octokit } = fakeOctokit([[repo("alpha")]], {
+      alpha: [
+        [
+          rawIssue({
+            user: null,
+            assignees: null,
+            labels: [],
+          }),
+        ],
+      ],
+    });
+
+    const [issue] = await fetchOrgIssues(octokit, "acme", []);
+
+    expect(issue.author).toBe("unknown");
+    expect(issue.assignees).toEqual([]);
+    expect(issue.labels).toEqual([]);
+  });
+});
