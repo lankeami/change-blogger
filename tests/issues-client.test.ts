@@ -146,6 +146,15 @@ describe("issues table client script", () => {
     expect(bad.querySelector(".issue-title-link")!.getAttribute("href")).toBe("#");
   });
 
+  it("falls back to # for a non-https repo URL", () => {
+    const { rows } = boot([
+      issue({ title: "Evil repo", repoUrl: "javascript:alert(1)" }),
+    ]);
+    const link = rows()[0].querySelector(".issue-repo-link")!;
+    expect(link.getAttribute("href")).toBe("#");
+    expect(link.textContent).toBe("api-service");
+  });
+
   it("sorts by created date descending by default", () => {
     const { titles, th } = boot(base);
     expect(titles()).toEqual(["Bad link", "Crash on startup", "Dark mode toggle"]);
@@ -154,12 +163,14 @@ describe("issues table client script", () => {
 
   it("clicking a header sorts ascending, clicking again reverses", () => {
     const { titles, th, click } = boot(base);
-    click(th("title"));
-    expect(titles()).toEqual(["Bad link", "Crash on startup", "Dark mode toggle"]);
-    expect(th("title").getAttribute("aria-sort")).toBe("ascending");
-    click(th("title"));
-    expect(titles()).toEqual(["Dark mode toggle", "Crash on startup", "Bad link"]);
-    expect(th("title").getAttribute("aria-sort")).toBe("descending");
+    // Author ascending (mallory, monalisa, octocat) differs from the default
+    // createdAt-descending order, so this only passes if the click sorts.
+    click(th("author"));
+    expect(titles()).toEqual(["Bad link", "Dark mode toggle", "Crash on startup"]);
+    expect(th("author").getAttribute("aria-sort")).toBe("ascending");
+    click(th("author"));
+    expect(titles()).toEqual(["Crash on startup", "Dark mode toggle", "Bad link"]);
+    expect(th("author").getAttribute("aria-sort")).toBe("descending");
   });
 
   it("sorts empty values last in both directions", () => {
@@ -211,5 +222,134 @@ describe("issues table client script", () => {
     expect(th("createdAt").getAttribute("aria-sort")).toBe("ascending");
     expect(titles()).toEqual(["Dark mode toggle", "Crash on startup", "Bad link"]);
     expect(new URLSearchParams(window.location.search).get("sort")).toBe("createdAt");
+  });
+});
+
+describe("issues table filters", () => {
+  const rich: OrgIssue[] = [
+    issue({
+      repoName: "api-service",
+      number: 12,
+      title: "Crash on startup",
+      author: "octocat",
+      assignees: ["hubot"],
+      labels: ["bug", "p1"],
+      createdAt: "2026-11-01T10:00:00Z",
+    }),
+    issue({
+      repoName: "web-app",
+      repoUrl: "https://github.com/test-org/web-app",
+      number: 7,
+      title: "Dark mode toggle",
+      state: "closed",
+      author: "monalisa",
+      assignees: ["monalisa"],
+      labels: ["enhancement"],
+      createdAt: "2026-10-01T10:00:00Z",
+      closedAt: "2026-10-15T10:00:00Z",
+    }),
+    issue({
+      repoName: "web-app",
+      repoUrl: "https://github.com/test-org/web-app",
+      number: 9,
+      title: "Old regression",
+      state: "closed",
+      author: "octocat",
+      labels: ["bug"],
+      createdAt: "2026-06-01T10:00:00Z",
+      closedAt: "2026-07-01T10:00:00Z",
+    }),
+  ];
+
+  const search = async (
+    t: ReturnType<typeof boot>,
+    value: string
+  ) => {
+    (t.$("filter-search") as HTMLInputElement).value = value;
+    t.$("filter-search").dispatchEvent(new t.window.Event("input"));
+    await new Promise((r) => setTimeout(r, 200));
+  };
+
+  const options = (t: ReturnType<typeof boot>, id: string) =>
+    [...t.$(id).querySelectorAll("option")].map((o) => o.getAttribute("value"));
+
+  it("free-text search matches title after the debounce", async () => {
+    const t = boot(rich);
+    await search(t, "crash");
+    expect(t.titles()).toEqual(["Crash on startup"]);
+  });
+
+  it("search does not apply before the 150ms debounce elapses", async () => {
+    const t = boot(rich);
+    (t.$("filter-search") as HTMLInputElement).value = "crash";
+    t.$("filter-search").dispatchEvent(new t.window.Event("input"));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(t.rows()).toHaveLength(3);
+  });
+
+  it("search matches #number, labels and assignees", async () => {
+    const t = boot(rich);
+    await search(t, "#7");
+    expect(t.titles()).toEqual(["Dark mode toggle"]);
+    await search(t, "enhancement");
+    expect(t.titles()).toEqual(["Dark mode toggle"]);
+    await search(t, "hubot");
+    expect(t.titles()).toEqual(["Crash on startup"]);
+  });
+
+  it("fills repo, assignee and label selects with unique sorted values", () => {
+    const t = boot(rich);
+    expect(options(t, "filter-repo")).toEqual(["", "api-service", "web-app"]);
+    expect(options(t, "filter-assignee")).toEqual(["", "hubot", "monalisa"]);
+    expect(options(t, "filter-label")).toEqual(["", "bug", "enhancement", "p1"]);
+  });
+
+  it("repo, assignee and label selects narrow rows", async () => {
+    let t = boot(rich);
+    await t.change("filter-repo", "web-app");
+    expect(t.titles()).toEqual(["Dark mode toggle", "Old regression"]);
+    t = boot(rich);
+    await t.change("filter-assignee", "hubot");
+    expect(t.titles()).toEqual(["Crash on startup"]);
+    t = boot(rich);
+    await t.change("filter-label", "bug");
+    expect(t.titles()).toEqual(["Crash on startup", "Old regression"]);
+  });
+
+  it("created-from and created-to bound the created date inclusively", async () => {
+    let t = boot(rich);
+    await t.change("filter-created-from", "2026-10-01");
+    expect(t.titles()).toEqual(["Crash on startup", "Dark mode toggle"]);
+    t = boot(rich);
+    await t.change("filter-created-to", "2026-10-01");
+    expect(t.titles()).toEqual(["Dark mode toggle", "Old regression"]);
+  });
+
+  it("closed-to keeps only issues closed on or before the date", async () => {
+    const t = boot(rich);
+    await t.change("filter-closed-to", "2026-08-01");
+    expect(t.titles()).toEqual(["Old regression"]);
+  });
+
+  it("Reset clears every filter, restores all rows and clears filter params from the URL", async () => {
+    const t = boot(rich, "?author=octocat&label=bug");
+    expect(t.titles()).toEqual(["Crash on startup", "Old regression"]);
+    await search(t, "crash");
+    t.click(t.$("filter-reset"));
+    expect(t.rows()).toHaveLength(3);
+    for (const id of ["filter-search", "filter-author", "filter-label"]) {
+      expect((t.$(id) as HTMLInputElement).value).toBe("");
+    }
+    const params = new URLSearchParams(t.window.location.search);
+    for (const k of ["q", "author", "label"]) expect(params.has(k)).toBe(false);
+  });
+
+  it("honors a valid ?size= and ignores an invalid one", () => {
+    let t = boot(many, "?size=25");
+    expect(t.rows()).toHaveLength(25);
+    expect((t.$("page-size") as HTMLSelectElement).value).toBe("25");
+    t = boot(many, "?size=7");
+    expect(t.rows()).toHaveLength(50);
+    expect((t.$("page-size") as HTMLSelectElement).value).toBe("50");
   });
 });
