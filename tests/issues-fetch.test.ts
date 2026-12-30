@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import type { Octokit } from "@octokit/rest";
-import { fetchOrgIssues } from "../src/github.js";
-import type { OrgIssue } from "../src/types.js";
+import { buildIssuesData, fetchOrgIssues } from "../src/github.js";
+import type { Config, OrgIssue } from "../src/types.js";
 
 type Page = { data: unknown[] };
 
@@ -370,5 +370,56 @@ describe("fetchOrgIssues", () => {
     } finally {
       log.mockRestore();
     }
+  });
+});
+
+describe("buildIssuesData (fetch.ts issues step)", () => {
+  const config = (overrides: Partial<Config> = {}): Config => ({
+    org: "acme",
+    githubToken: "t",
+    outputDir: "site",
+    siteTitle: "Changelog",
+    siteUrl: "",
+    excludeRepos: [],
+    includeDraftReleases: false,
+    includePrivateIssues: false,
+    ...overrides,
+  });
+
+  const pages = () =>
+    fakeOctokit(
+      [[repo("alpha"), repo("secret"), repo("hidden", false, true)]],
+      {
+        alpha: [[rawIssue({ number: 1 })]],
+        secret: [[rawIssue({ number: 2 })]],
+        hidden: [[rawIssue({ number: 3 })]],
+      }
+    );
+
+  it("excludes private repos and honors excludeRepos by default, in the IssuesData shape", async () => {
+    const { octokit } = pages();
+
+    const data = await buildIssuesData(
+      octokit,
+      config({ excludeRepos: ["secret"] }),
+      "2026-12-30T00:00:00Z"
+    );
+
+    expect(Object.keys(data).sort()).toEqual(["generatedAt", "issues", "org"]);
+    expect(data.org).toBe("acme");
+    expect(data.generatedAt).toBe("2026-12-30T00:00:00Z");
+    expect(data.issues.map((i) => i.repoName)).toEqual(["alpha"]);
+  });
+
+  it("passes includePrivateIssues through to the fetch", async () => {
+    const { octokit } = pages();
+
+    const data = await buildIssuesData(
+      octokit,
+      config({ excludeRepos: ["secret"], includePrivateIssues: true }),
+      "x"
+    );
+
+    expect(data.issues.map((i) => i.repoName).sort()).toEqual(["alpha", "hidden"]);
   });
 });
