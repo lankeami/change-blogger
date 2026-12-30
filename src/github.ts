@@ -96,7 +96,7 @@ export async function fetchOrgIssues(
 ): Promise<OrgIssue[]> {
   const includePrivate = options.includePrivate === true;
   const excluded = new Set(excludeRepos);
-  const repos: Array<{ name: string; url: string }> = [];
+  const repos: IssueRepo[] = [];
 
   for await (const response of octokit.paginate.iterator(
     octokit.rest.repos.listForOrg,
@@ -106,7 +106,7 @@ export async function fetchOrgIssues(
       if (repo.archived || excluded.has(repo.name)) continue;
       if (repo.private && !includePrivate) continue;
       if (repo.has_issues === false) continue;
-      repos.push({ name: repo.name, url: repo.html_url });
+      repos.push({ name: repo.name, url: repo.html_url, isPrivate: repo.private });
     }
   }
 
@@ -149,10 +149,17 @@ type RawIssue = Awaited<
   ReturnType<Octokit["rest"]["issues"]["listForRepo"]>
 >["data"][number];
 
-function toOrgIssue(repo: { name: string; url: string }, issue: RawIssue): OrgIssue {
+interface IssueRepo {
+  name: string;
+  url: string;
+  isPrivate: boolean;
+}
+
+function toOrgIssue(repo: IssueRepo, issue: RawIssue): OrgIssue {
   return {
     repoName: repo.name,
     repoUrl: repo.url,
+    isPrivate: repo.isPrivate,
     number: issue.number,
     title: issue.title,
     htmlUrl: issue.html_url,

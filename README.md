@@ -83,6 +83,8 @@ By default, issues from private repos are skipped. Set `includePrivateIssues` to
 
 **Note:** the generated site is static HTML. With `includePrivateIssues` enabled, titles, labels, authors, and assignees of private repo issues are embedded in `issues.html` and visible to anyone who can access the published site. Only enable it when the site is hosted somewhere restricted to people allowed to see those repos.
 
+`generate` re-checks the flag too: when `includePrivateIssues` is off, it drops any private-repo issue still in `data/issues.json` (for example, one left over from an earlier fetch run with the flag on) and logs a warning.
+
 ## Config Options
 
 | Option | Required | Default | Description |

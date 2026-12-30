@@ -77,6 +77,11 @@ export interface OrgIssue {
   repoName: string;
   /** Link out to the repository on GitHub. */
   repoUrl: string;
+  /**
+   * Whether the issue's repo is private. generate re-checks this against
+   * includePrivateIssues so a stale issues.json cannot leak private issues.
+   */
+  isPrivate: boolean;
   number: number;
   title: string;
   /** Link out to the issue on GitHub. */
