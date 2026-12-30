@@ -10,6 +10,7 @@ interface FakeRepo {
   html_url: string;
   archived: boolean;
   private?: boolean;
+  has_issues?: boolean;
 }
 
 function rawIssue(overrides: Record<string, unknown> = {}) {
@@ -36,21 +37,27 @@ function rawIssue(overrides: Record<string, unknown> = {}) {
  */
 function fakeOctokit(
   repoPages: FakeRepo[][],
-  issuePagesByRepo: Record<string, unknown[][]>
+  issuePagesByRepo: Record<string, unknown[][]>,
+  issueErrorsByRepo: Record<string, Error> = {}
 ) {
   const listForOrg = vi.fn();
   const listForRepo = vi.fn();
   const calls: Array<{ fn: unknown; params: Record<string, unknown> }> = [];
 
-  async function* iterate(pages: unknown[][]): AsyncGenerator<Page> {
+  async function* iterate(
+    pages: unknown[][],
+    error?: Error
+  ): AsyncGenerator<Page> {
     for (const data of pages) yield { data };
+    if (error) throw error;
   }
 
   const iterator = vi.fn((fn: unknown, params: Record<string, unknown>) => {
     calls.push({ fn, params });
     if (fn === listForOrg) return iterate(repoPages);
     if (fn === listForRepo) {
-      return iterate(issuePagesByRepo[params.repo as string] ?? []);
+      const name = params.repo as string;
+      return iterate(issuePagesByRepo[name] ?? [], issueErrorsByRepo[name]);
     }
     throw new Error("unexpected endpoint");
   });
@@ -284,6 +291,65 @@ describe("fetchOrgIssues", () => {
     });
 
     expect(issues.map((i) => i.repoName)).toEqual(["alpha"]);
+  });
+
+  it("skips repos with issues disabled without fetching their issues", async () => {
+    const { octokit, calls, listForRepo } = fakeOctokit(
+      [[repo("alpha"), { ...repo("noissues"), has_issues: false }]],
+      {
+        alpha: [[rawIssue({ number: 1 })]],
+        noissues: [[rawIssue({ number: 2 })]],
+      }
+    );
+
+    const issues = await fetchOrgIssues(octokit, "acme", []);
+
+    expect(issues.map((i) => i.repoName)).toEqual(["alpha"]);
+    const fetchedRepos = calls
+      .filter((c) => c.fn === listForRepo)
+      .map((c) => c.params.repo);
+    expect(fetchedRepos).toEqual(["alpha"]);
+  });
+
+  it.each([404, 410])(
+    "warns and continues when one repo's issue listing fails with %i",
+    async (status) => {
+      const gone = Object.assign(new Error("Issues are disabled for this repo"), {
+        status,
+      });
+      const { octokit } = fakeOctokit(
+        [[repo("alpha"), repo("broken"), repo("gamma")]],
+        {
+          alpha: [[rawIssue({ number: 1 })]],
+          broken: [[rawIssue({ number: 2 })]],
+          gamma: [[rawIssue({ number: 3 })]],
+        },
+        { broken: gone }
+      );
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+      try {
+        const issues = await fetchOrgIssues(octokit, "acme", []);
+        expect(issues.map((i) => `${i.repoName}#${i.number}`)).toEqual([
+          "alpha#1",
+          "gamma#3",
+        ]);
+        expect(warn).toHaveBeenCalledWith(expect.stringContaining("broken"));
+      } finally {
+        warn.mockRestore();
+      }
+    }
+  );
+
+  it("rejects on other per-repo failures instead of returning partial data", async () => {
+    const boom = Object.assign(new Error("Server Error"), { status: 502 });
+    const { octokit } = fakeOctokit(
+      [[repo("alpha"), repo("broken")]],
+      { alpha: [[rawIssue({ number: 1 })]], broken: [] },
+      { broken: boom }
+    );
+
+    await expect(fetchOrgIssues(octokit, "acme", [])).rejects.toThrow("Server Error");
   });
 
   it("logs the remaining rate limit after fetching", async () => {
