@@ -94,7 +94,7 @@ export async function fetchOrgIssues(
   excludeRepos: string[],
   options: FetchOrgIssuesOptions = {}
 ): Promise<OrgIssue[]> {
-  const includePrivate = options.includePrivate ?? false;
+  const includePrivate = options.includePrivate === true;
   const excluded = new Set(excludeRepos);
   const repos: Array<{ name: string; url: string }> = [];
 
