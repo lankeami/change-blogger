@@ -15,6 +15,7 @@ function issue(overrides: Partial<OrgIssue>): OrgIssue {
   return {
     repoName: "api-service",
     repoUrl: "https://github.com/test-org/api-service",
+    isPrivate: false,
     number: 1,
     title: "Untitled",
     htmlUrl: "https://github.com/test-org/api-service/issues/1",

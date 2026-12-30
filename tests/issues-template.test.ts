@@ -16,6 +16,7 @@ const issues: OrgIssue[] = [
   {
     repoName: "api-service",
     repoUrl: "https://github.com/Test-Org/api-service",
+    isPrivate: false,
     number: 12,
     title: "Crash on startup",
     htmlUrl: "https://github.com/test-org/api-service/issues/12",
@@ -32,6 +33,7 @@ const issues: OrgIssue[] = [
   {
     repoName: "web-app",
     repoUrl: "https://github.com/test-org/web-app",
+    isPrivate: false,
     number: 7,
     title: "Dark mode toggle",
     htmlUrl: "https://github.com/test-org/web-app/issues/7",
@@ -48,6 +50,7 @@ const issues: OrgIssue[] = [
   {
     repoName: "web-app",
     repoUrl: "https://github.com/test-org/web-app",
+    isPrivate: false,
     number: 8,
     title: '</script><script>alert("xss")</script>',
     htmlUrl: "https://github.com/test-org/web-app/issues/8",
@@ -426,6 +429,40 @@ describe("generateSite issues page", () => {
     } finally {
       warn.mockRestore();
     }
+  });
+
+  it("drops private-repo issues unless includePrivateIssues is set, even from a stale issues.json", async () => {
+    freshDir("issues-gen-private-test-");
+    const { isPrivate: _drop, ...legacy } = { ...issues[1], number: 99 };
+    writeFileSync(
+      join(dirname(dataPath), "issues.json"),
+      JSON.stringify({
+        org: ORG,
+        generatedAt: "x",
+        issues: [issues[0], { ...issues[1], isPrivate: true }, legacy],
+      })
+    );
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const data = (await generateAndReadIssues()) as Array<Record<string, unknown>>;
+      expect(data.map((d) => d.number)).toEqual([issues[0].number]);
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining("includePrivateIssues"));
+    } finally {
+      warn.mockRestore();
+    }
+
+    await generateSite({
+      dataPath,
+      outputDir,
+      templatesDir,
+      siteTitle: "Test Changelog",
+      siteUrl: "https://example.com",
+      includePrivateIssues: true,
+    });
+    const page = readFileSync(join(outputDir, "issues.html"), "utf-8");
+    const m = page.match(/<script[^>]*id="issues-data"[^>]*>([\s\S]*?)<\/script>/);
+    const all = JSON.parse(m![1]) as Array<Record<string, unknown>>;
+    expect(all.map((d) => d.number).sort()).toEqual([issues[0].number, issues[1].number, 99].sort());
   });
 
   it("adds an Issues nav link to the index and nested pages", async () => {

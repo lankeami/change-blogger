@@ -100,6 +100,7 @@ describe("fetchOrgIssues", () => {
     const expected: OrgIssue = {
       repoName: "alpha",
       repoUrl: "https://github.com/acme/alpha",
+      isPrivate: false,
       number: 1,
       title: "Something is broken",
       htmlUrl: "https://github.com/acme/alpha/issues/1",
@@ -275,6 +276,8 @@ describe("fetchOrgIssues", () => {
     });
 
     expect(issues.map((i) => i.repoName).sort()).toEqual(["alpha", "hidden"]);
+    const privacy = Object.fromEntries(issues.map((i) => [i.repoName, i.isPrivate]));
+    expect(privacy).toEqual({ alpha: false, hidden: true });
   });
 
   it("only includes private repos for a literal true includePrivate", async () => {
