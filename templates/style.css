@@ -457,3 +457,48 @@ body {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* ── Issues table (issue #31) ───────────────────────────────────────────── */
+
+.issues-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  align-items: flex-end;
+  margin-bottom: 1rem;
+  font-size: 0.8125rem;
+}
+.issues-filters label { display: flex; flex-direction: column; gap: 0.2rem; }
+.issues-table-wrap { overflow-x: auto; }
+.issues-table { width: 100%; border-collapse: collapse; font-size: 0.875rem; }
+.issues-table th,
+.issues-table td {
+  text-align: left;
+  padding: 0.4rem 0.6rem;
+  border-bottom: 1px solid var(--color-border);
+  vertical-align: top;
+}
+.issues-table th[data-sort] { cursor: pointer; user-select: none; white-space: nowrap; }
+.issues-table th[aria-sort="ascending"]::after { content: " \25B2"; }
+.issues-table th[aria-sort="descending"]::after { content: " \25BC"; }
+.issues-table .col-created,
+.issues-table .col-closed,
+.issues-table .col-number { white-space: nowrap; }
+.issue-label {
+  display: inline-block;
+  margin: 0 0.25rem 0.25rem 0;
+  padding: 0 0.45rem;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  font-size: 0.75rem;
+}
+.issue-state-open { color: #1a7f37; }
+.issue-state-closed { color: #8250df; }
+.issues-pagination {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+  margin-top: 1rem;
+  font-size: 0.875rem;
+}
