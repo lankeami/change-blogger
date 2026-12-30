@@ -4,14 +4,18 @@ import { tmpdir } from "node:os";
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync } from "node:fs";
 import { createRenderer } from "../src/render.js";
 import { generateSite } from "../src/generate.js";
+import type { OrgIssue } from "../src/types.js";
 
 // Inline fixtures shaped like OrgIssue (issue #31) so this suite does not
 // depend on the fetch implementation.
 const ORG = "test-org";
 
-const issues = [
+// api-service's repoUrl deliberately differs in casing from the rebuilt
+// https://github.com/<org>/<repo> form so tests can tell which one the page uses.
+const issues: OrgIssue[] = [
   {
     repoName: "api-service",
+    repoUrl: "https://github.com/Test-Org/api-service",
     number: 12,
     title: "Crash on startup",
     htmlUrl: "https://github.com/test-org/api-service/issues/12",
@@ -27,6 +31,7 @@ const issues = [
   },
   {
     repoName: "web-app",
+    repoUrl: "https://github.com/test-org/web-app",
     number: 7,
     title: "Dark mode toggle",
     htmlUrl: "https://github.com/test-org/web-app/issues/7",
@@ -42,6 +47,7 @@ const issues = [
   },
   {
     repoName: "web-app",
+    repoUrl: "https://github.com/test-org/web-app",
     number: 8,
     title: '</script><script>alert("xss")</script>',
     htmlUrl: "https://github.com/test-org/web-app/issues/8",
@@ -184,8 +190,23 @@ describe("issues.eta template", () => {
       );
       expect(entry).toBeDefined();
       expect(entry!.htmlUrl).toBe(fixture.htmlUrl);
-      expect(entry!.repoUrl).toBe(`https://github.com/${ORG}/${fixture.repoName}`);
+      expect(entry!.repoUrl).toBe(fixture.repoUrl);
     }
+  });
+
+  it("falls back to a URL rebuilt from org and repo name when repoUrl is missing", () => {
+    const renderer = createRenderer(templatesDir);
+    const page = renderer.renderPage("issues", {
+      siteTitle: "Test Changelog",
+      pageTitle: "Issues",
+      basePath: "./",
+      org: ORG,
+      repos: [],
+      generatedAt: "2026-12-30T12:00:00Z",
+      issues: [{ ...issues[0], repoUrl: "" }],
+    });
+    const m = page.match(/<script[^>]*id="issues-data"[^>]*>([\s\S]*?)<\/script>/)!;
+    expect(JSON.parse(m[1])[0].repoUrl).toBe(`https://github.com/${ORG}/api-service`);
   });
 
   it("client script wires title links to htmlUrl and repo links to repoUrl", () => {
@@ -327,7 +348,8 @@ describe("generateSite issues page", () => {
     expect(m).not.toBeNull();
     const data = JSON.parse(m![1]) as Array<Record<string, unknown>>;
     expect(data).toHaveLength(issues.length);
-    expect(data[0].repoUrl).toBe(`https://github.com/${ORG}/${data[0].repoName}`);
+    const byName = new Map(issues.map((i) => [i.repoName, i.repoUrl]));
+    for (const d of data) expect(d.repoUrl).toBe(byName.get(d.repoName as string));
     expect(page).toMatch(/<a\b[^>]*href="issues\.html"[^>]*class="[^"]*active/);
   });
 
