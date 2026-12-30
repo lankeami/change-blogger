@@ -256,6 +256,22 @@ describe("fetchOrgIssues", () => {
     expect(issues.map((i) => i.repoName).sort()).toEqual(["alpha", "hidden"]);
   });
 
+  it("only includes private repos for a literal true includePrivate", async () => {
+    const { octokit } = fakeOctokit(
+      [[repo("alpha"), repo("hidden", false, true)]],
+      {
+        alpha: [[rawIssue({ number: 1 })]],
+        hidden: [[rawIssue({ number: 2 })]],
+      }
+    );
+
+    const issues = await fetchOrgIssues(octokit, "acme", [], {
+      includePrivate: "false" as unknown as boolean,
+    });
+
+    expect(issues.map((i) => i.repoName)).toEqual(["alpha"]);
+  });
+
   it("logs the remaining rate limit after fetching", async () => {
     const { octokit, rateLimitGet } = fakeOctokit([[repo("alpha")]], {
       alpha: [[rawIssue()]],
