@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-30
+
+- [c2ecffb](https://github.com/lankeami/change-blogger/commit/c2ecffb066a236b278f7d24c6efb8aab5879ec33) Add failing tests for fetchOrgIssues (#31) (red)
+
 ## 2026-11-30
 
 - [0dc2ba9](https://github.com/lankeami/change-blogger/commit/0dc2ba964f27b5f5d615d8b0ddeecc51f085d8eb) Sort developer sidebar by display name instead of login
