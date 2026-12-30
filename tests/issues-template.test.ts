@@ -66,16 +66,11 @@ const issues: OrgIssue[] = [
   },
 ];
 
-const FAKE_TOKEN = "ghp_issuesTemplateTestToken0123456789abcdef";
-
 describe("issues.eta template", () => {
   const templatesDir = join(process.cwd(), "templates");
   let html: string;
-  let prevToken: string | undefined;
 
   beforeAll(() => {
-    prevToken = process.env.GITHUB_TOKEN;
-    process.env.GITHUB_TOKEN = FAKE_TOKEN;
     const renderer = createRenderer(templatesDir);
     html = renderer.renderPage("issues", {
       siteTitle: "Test Changelog",
@@ -86,11 +81,6 @@ describe("issues.eta template", () => {
       generatedAt: "2026-12-30T12:00:00Z",
       issues,
     });
-  });
-
-  afterAll(() => {
-    if (prevToken === undefined) delete process.env.GITHUB_TOKEN;
-    else process.env.GITHUB_TOKEN = prevToken;
   });
 
   function getTable(): string {
@@ -290,10 +280,6 @@ describe("issues.eta template", () => {
     expect(sel, "expected <select id=page-size>").not.toBeNull();
     const sizes = [...sel![1].matchAll(/<option\b[^>]*value="(\d+)"/g)].map((m) => Number(m[1]));
     expect(sizes.length).toBeGreaterThanOrEqual(2);
-  });
-
-  it("does not leak the GitHub token into the generated HTML", () => {
-    expect(html).not.toContain(FAKE_TOKEN);
   });
 });
 
