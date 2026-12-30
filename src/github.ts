@@ -1,5 +1,5 @@
 import { Octokit } from "@octokit/rest";
-import type { Release } from "./types.js";
+import type { OrgIssue, Release } from "./types.js";
 
 export function createClient(token: string): Octokit {
   return new Octokit({ auth: token });
@@ -75,4 +75,63 @@ export async function fetchRepoReleases(
   );
 
   return releases;
+}
+
+/**
+ * Fetches every issue (open and closed) across the org's non-archived,
+ * non-excluded repos. Pull requests returned by the issues API are dropped.
+ * Uses per-repo listing so results are not subject to the search API's
+ * 1000-result cap.
+ */
+export async function fetchOrgIssues(
+  octokit: Octokit,
+  org: string,
+  excludeRepos: string[]
+): Promise<OrgIssue[]> {
+  const excluded = new Set(excludeRepos);
+  const repos: Array<{ name: string; url: string }> = [];
+
+  for await (const response of octokit.paginate.iterator(
+    octokit.rest.repos.listForOrg,
+    { org, per_page: 100, type: "sources" }
+  )) {
+    for (const repo of response.data) {
+      if (repo.archived || excluded.has(repo.name)) continue;
+      repos.push({ name: repo.name, url: repo.html_url });
+    }
+  }
+
+  const issues: OrgIssue[] = [];
+
+  for (const repo of repos) {
+    for await (const response of octokit.paginate.iterator(
+      octokit.rest.issues.listForRepo,
+      { owner: org, repo: repo.name, state: "all", per_page: 100 }
+    )) {
+      for (const issue of response.data) {
+        if (issue.pull_request) continue;
+
+        issues.push({
+          repoName: repo.name,
+          repoUrl: repo.url,
+          number: issue.number,
+          title: issue.title,
+          htmlUrl: issue.html_url,
+          state: issue.state === "closed" ? "closed" : "open",
+          stateReason: issue.state_reason ?? null,
+          author: issue.user?.login || "unknown",
+          assignees: (issue.assignees ?? []).map((a) => a.login),
+          labels: (issue.labels ?? [])
+            .map((l) => (typeof l === "string" ? l : (l.name ?? "")))
+            .filter((name) => name !== ""),
+          createdAt: issue.created_at,
+          closedAt: issue.closed_at ?? null,
+          updatedAt: issue.updated_at,
+          commentCount: issue.comments,
+        });
+      }
+    }
+  }
+
+  return issues;
 }
