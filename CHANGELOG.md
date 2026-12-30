@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-30
+
+- [1215849](https://github.com/lankeami/change-blogger/commit/1215849583c4f409142f333aeb0c022572642aa7) Add failing tests for issues.html table, links, filters, pagination (#31) (red)
+
 ## 2026-11-30
 
 - [0dc2ba9](https://github.com/lankeami/change-blogger/commit/0dc2ba964f27b5f5d615d8b0ddeecc51f085d8eb) Sort developer sidebar by display name instead of login
