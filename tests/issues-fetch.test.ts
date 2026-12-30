@@ -9,6 +9,7 @@ interface FakeRepo {
   name: string;
   html_url: string;
   archived: boolean;
+  private?: boolean;
 }
 
 function rawIssue(overrides: Record<string, unknown> = {}) {
@@ -54,21 +55,31 @@ function fakeOctokit(
     throw new Error("unexpected endpoint");
   });
 
+  const rateLimitGet = vi.fn(async () => ({
+    data: { rate: { remaining: 4321 } },
+  }));
+
   const octokit = {
     paginate: { iterator },
     rest: {
       repos: { listForOrg },
       issues: { listForRepo },
+      rateLimit: { get: rateLimitGet },
     },
   } as unknown as Octokit;
 
-  return { octokit, calls, listForOrg, listForRepo };
+  return { octokit, calls, listForOrg, listForRepo, rateLimitGet };
 }
 
-const repo = (name: string, archived = false): FakeRepo => ({
+const repo = (
+  name: string,
+  archived = false,
+  isPrivate = false
+): FakeRepo => ({
   name,
   html_url: `https://github.com/acme/${name}`,
   archived,
+  private: isPrivate,
 });
 
 describe("fetchOrgIssues", () => {
@@ -209,5 +220,56 @@ describe("fetchOrgIssues", () => {
     expect(issue.author).toBe("unknown");
     expect(issue.assignees).toEqual([]);
     expect(issue.labels).toEqual([]);
+  });
+
+  it("excludes private repos by default without fetching their issues", async () => {
+    const { octokit, calls, listForRepo } = fakeOctokit(
+      [[repo("alpha"), repo("hidden", false, true)]],
+      {
+        alpha: [[rawIssue({ number: 1 })]],
+        hidden: [[rawIssue({ number: 2 })]],
+      }
+    );
+
+    const issues = await fetchOrgIssues(octokit, "acme", []);
+
+    expect(issues.map((i) => i.repoName)).toEqual(["alpha"]);
+    const fetchedRepos = calls
+      .filter((c) => c.fn === listForRepo)
+      .map((c) => c.params.repo);
+    expect(fetchedRepos).toEqual(["alpha"]);
+  });
+
+  it("includes private repos when includePrivate is true", async () => {
+    const { octokit } = fakeOctokit(
+      [[repo("alpha"), repo("hidden", false, true)]],
+      {
+        alpha: [[rawIssue({ number: 1 })]],
+        hidden: [[rawIssue({ number: 2 })]],
+      }
+    );
+
+    const issues = await fetchOrgIssues(octokit, "acme", [], {
+      includePrivate: true,
+    });
+
+    expect(issues.map((i) => i.repoName).sort()).toEqual(["alpha", "hidden"]);
+  });
+
+  it("logs the remaining rate limit after fetching", async () => {
+    const { octokit, rateLimitGet } = fakeOctokit([[repo("alpha")]], {
+      alpha: [[rawIssue()]],
+    });
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+
+    try {
+      await fetchOrgIssues(octokit, "acme", []);
+      expect(rateLimitGet).toHaveBeenCalled();
+      expect(log).toHaveBeenCalledWith(
+        expect.stringContaining("Rate limit remaining: 4321")
+      );
+    } finally {
+      log.mockRestore();
+    }
   });
 });
