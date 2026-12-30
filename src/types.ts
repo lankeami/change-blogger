@@ -38,6 +38,8 @@ export interface Config {
   siteUrl: string;
   excludeRepos?: string[];
   includeDraftReleases?: boolean;
+  /** Include issues from private repos on the issues page (issue #31). */
+  includePrivateIssues?: boolean;
 }
 
 export interface ReleaseCardData {
@@ -89,4 +91,11 @@ export interface OrgIssue {
   closedAt: string | null;
   updatedAt: string;
   commentCount: number;
+}
+
+/** Issue data written to data/issues.json by fetch (issue #31). */
+export interface IssuesData {
+  org: string;
+  generatedAt: string;
+  issues: OrgIssue[];
 }

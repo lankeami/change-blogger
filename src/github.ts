@@ -77,17 +77,24 @@ export async function fetchRepoReleases(
   return releases;
 }
 
+export interface FetchOrgIssuesOptions {
+  /** Include issues from private repos. Defaults to false. */
+  includePrivate?: boolean;
+}
+
 /**
  * Fetches every issue (open and closed) across the org's non-archived,
- * non-excluded repos. Pull requests returned by the issues API are dropped.
- * Uses per-repo listing so results are not subject to the search API's
- * 1000-result cap.
+ * non-excluded repos. Private repos are skipped unless `includePrivate` is
+ * set. Pull requests returned by the issues API are dropped. Uses per-repo
+ * listing so results are not subject to the search API's 1000-result cap.
  */
 export async function fetchOrgIssues(
   octokit: Octokit,
   org: string,
-  excludeRepos: string[]
+  excludeRepos: string[],
+  options: FetchOrgIssuesOptions = {}
 ): Promise<OrgIssue[]> {
+  const includePrivate = options.includePrivate ?? false;
   const excluded = new Set(excludeRepos);
   const repos: Array<{ name: string; url: string }> = [];
 
@@ -97,6 +104,7 @@ export async function fetchOrgIssues(
   )) {
     for (const repo of response.data) {
       if (repo.archived || excluded.has(repo.name)) continue;
+      if (repo.private && !includePrivate) continue;
       repos.push({ name: repo.name, url: repo.html_url });
     }
   }
@@ -132,6 +140,10 @@ export async function fetchOrgIssues(
       }
     }
   }
+
+  const rateLimit = await octokit.rest.rateLimit.get();
+  const remaining = rateLimit.data.rate.remaining;
+  console.log(`  Rate limit remaining: ${remaining}`);
 
   return issues;
 }

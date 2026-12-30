@@ -23,6 +23,7 @@ build/
 
 # App data
 data/releases.json
+data/issues.json
 config.json
 
 # Logs

@@ -29,5 +29,6 @@ export function getConfig(): Config {
     siteUrl: (raw.siteUrl as string) || "",
     excludeRepos: (raw.excludeRepos as string[]) || [],
     includeDraftReleases: (raw.includeDraftReleases as boolean) ?? false,
+    includePrivateIssues: (raw.includePrivateIssues as boolean) ?? false,
   };
 }

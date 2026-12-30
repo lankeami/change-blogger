@@ -36,7 +36,8 @@ Edit `config.json` and add your token:
   "siteTitle": "Changelog",
   "siteUrl": "https://your-org.github.io/change-blogger",
   "excludeRepos": [],
-  "includeDraftReleases": false
+  "includeDraftReleases": false,
+  "includePrivateIssues": false
 }
 ```
 
@@ -68,6 +69,7 @@ This writes release data to `data/releases.json`.
 | `siteUrl` | No | `""` | Base URL for the site |
 | `excludeRepos` | No | `[]` | Repos to skip |
 | `includeDraftReleases` | No | `false` | Include draft releases |
+| `includePrivateIssues` | No | `false` | Include issues from private repos on the issues page |
 
 ## License
 
