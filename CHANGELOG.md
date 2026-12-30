@@ -2,6 +2,7 @@
 
 ## 2026-12-30
 
+- [3a2e51f](https://github.com/lankeami/change-blogger/commit/3a2e51f70b4f47f31903bef8b585ab4b94b3b477) Add issues.eta table with sort, filter, pagination and issue/repo links (#31)
 - [1215849](https://github.com/lankeami/change-blogger/commit/1215849583c4f409142f333aeb0c022572642aa7) Add failing tests for issues.html table, links, filters, pagination (#31) (red)
 
 ## 2026-11-30
