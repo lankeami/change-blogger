@@ -12,7 +12,15 @@ import {
   type ResolveUser,
   type TimeBucket,
 } from "./render.js";
-import type { SiteData, Release, ReleaseCardData, TimeBucketData, DeveloperInfo } from "./types.js";
+import type {
+  SiteData,
+  Release,
+  ReleaseCardData,
+  TimeBucketData,
+  DeveloperInfo,
+  IssuesData,
+  OrgIssue,
+} from "./types.js";
 import { writeFeedFiles } from "./feed.js";
 import { createUserCache, createGithubUserFetcher, type UserFetcher } from "./users.js";
 
@@ -95,6 +103,15 @@ export interface GenerateOptions {
   usersPath?: string;
   /** Fetches GitHub user profiles for uncached logins; omit to build offline. */
   userFetcher?: UserFetcher;
+  /** Where fetched issue data lives; defaults to issues.json next to dataPath (issue #31). */
+  issuesPath?: string;
+}
+
+/** Read issues.json if present; a missing file yields an empty list (issue #31). */
+function loadIssues(issuesPath: string): OrgIssue[] {
+  if (!existsSync(issuesPath)) return [];
+  const data: IssuesData = JSON.parse(readFileSync(issuesPath, "utf-8"));
+  return Array.isArray(data.issues) ? data.issues : [];
 }
 
 export async function generateSite(options: GenerateOptions): Promise<void> {
@@ -222,6 +239,22 @@ export async function generateSite(options: GenerateOptions): Promise<void> {
     writeFileSync(join(devDir, "index.html"), devHtml);
   }
 
+  // --- Issues page (issue #31) ---
+  const issuesPath = options.issuesPath ?? join(dirname(dataPath), "issues.json");
+  const issues = loadIssues(issuesPath);
+  const issuesHtml = renderer.renderPage("issues", {
+    siteTitle,
+    pageTitle: "Issues",
+    basePath: "",
+    org: siteData.org,
+    repos: repoList,
+    developers,
+    generatedAt: siteData.generatedAt,
+    activePage: "issues",
+    issues,
+  });
+  writeFileSync(join(outputDir, "issues.html"), issuesHtml);
+
   // --- Copy stylesheet and static files ---
   const cssSource = join(templatesDir, "style.css");
   copyFileSync(cssSource, join(outputDir, "style.css"));
@@ -239,7 +272,7 @@ export async function generateSite(options: GenerateOptions): Promise<void> {
   writeFeedFiles(siteData, feedConfig, outputDir, renderer);
 
   console.log(
-    `Generated site: index + ${siteData.repos.length} repo pages + feeds → ${outputDir}/`,
+    `Generated site: index + ${siteData.repos.length} repo pages + issues (${issues.length}) + feeds → ${outputDir}/`,
   );
 }
 

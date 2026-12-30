@@ -10,6 +10,7 @@
   <div class="app-layout">
     <nav class="sidebar">
       <a href="<%= it.basePath || './' %>" class="nav-title"><%= it.siteTitle %></a>
+      <a href="<%= it.basePath %>issues.html" class="nav-issues<% if (it.activePage === "issues") { %> active<% } %>">Issues</a>
       <ul class="nav-links">
         <% it.repos.slice().sort(function(a, b) { return a.name.localeCompare(b.name); }).forEach(function(repo) { %>
           <li>
