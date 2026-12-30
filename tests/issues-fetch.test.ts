@@ -138,7 +138,11 @@ describe("fetchOrgIssues", () => {
     await fetchOrgIssues(octokit, "acme", []);
 
     const orgCall = calls.find((c) => c.fn === listForOrg);
-    expect(orgCall?.params).toMatchObject({ org: "acme" });
+    expect(orgCall?.params).toMatchObject({
+      org: "acme",
+      type: "sources",
+      per_page: 100,
+    });
 
     const issueCall = calls.find((c) => c.fn === listForRepo);
     expect(issueCall?.params).toMatchObject({
@@ -220,6 +224,16 @@ describe("fetchOrgIssues", () => {
     expect(issue.author).toBe("unknown");
     expect(issue.assignees).toEqual([]);
     expect(issue.labels).toEqual([]);
+  });
+
+  it("drops labels whose name is null or empty", async () => {
+    const { octokit } = fakeOctokit([[repo("alpha")]], {
+      alpha: [[rawIssue({ labels: [{ name: null }, "", { name: "" }, { name: "bug" }] })]],
+    });
+
+    const [issue] = await fetchOrgIssues(octokit, "acme", []);
+
+    expect(issue.labels).toEqual(["bug"]);
   });
 
   it("excludes private repos by default without fetching their issues", async () => {
