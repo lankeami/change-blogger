@@ -1,5 +1,5 @@
 import { Octokit } from "@octokit/rest";
-import type { OrgIssue, Release } from "./types.js";
+import type { Config, IssuesData, OrgIssue, Release } from "./types.js";
 
 export function createClient(token: string): Octokit {
   return new Octokit({ auth: token });
@@ -143,6 +143,22 @@ export async function fetchOrgIssues(
   console.log(`  Rate limit remaining: ${remaining}`);
 
   return issues;
+}
+
+/**
+ * The fetch script's issues step: fetches issues honoring the config's
+ * excludeRepos and includePrivateIssues, in the shape written to
+ * data/issues.json.
+ */
+export async function buildIssuesData(
+  octokit: Octokit,
+  config: Config,
+  generatedAt: string
+): Promise<IssuesData> {
+  const issues = await fetchOrgIssues(octokit, config.org, config.excludeRepos ?? [], {
+    includePrivate: config.includePrivateIssues,
+  });
+  return { org: config.org, generatedAt, issues };
 }
 
 type RawIssue = Awaited<

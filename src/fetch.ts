@@ -2,12 +2,12 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { getConfig } from "./config.js";
 import {
+  buildIssuesData,
   createClient,
-  fetchOrgIssues,
   fetchOrgRepos,
   fetchRepoReleases,
 } from "./github.js";
-import type { IssuesData, RepoSummary, SiteData } from "./types.js";
+import type { RepoSummary, SiteData } from "./types.js";
 
 async function main(): Promise<void> {
   const config = getConfig();
@@ -63,22 +63,11 @@ async function main(): Promise<void> {
   console.log(`Wrote ${totalReleases} releases across ${repoSummaries.length} repos to ${outPath}`);
 
   console.log(`Fetching issues for org ${config.org}...`);
-  const issues = await fetchOrgIssues(
-    octokit,
-    config.org,
-    config.excludeRepos || [],
-    { includePrivate: config.includePrivateIssues ?? false }
-  );
-
-  const issuesData: IssuesData = {
-    org: config.org,
-    generatedAt: siteData.generatedAt,
-    issues,
-  };
+  const issuesData = await buildIssuesData(octokit, config, siteData.generatedAt);
 
   const issuesPath = resolve(dataDir, "issues.json");
   writeFileSync(issuesPath, JSON.stringify(issuesData, null, 2));
-  console.log(`Wrote ${issues.length} issues to ${issuesPath}`);
+  console.log(`Wrote ${issuesData.issues.length} issues to ${issuesPath}`);
 }
 
 main().catch((err) => {
