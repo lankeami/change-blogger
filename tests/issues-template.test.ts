@@ -1,6 +1,9 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
-import { join } from "node:path";
+import { join, dirname } from "node:path";
+import { tmpdir } from "node:os";
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync } from "node:fs";
 import { createRenderer } from "../src/render.js";
+import { generateSite } from "../src/generate.js";
 
 // Inline fixtures shaped like OrgIssue (issue #31) so this suite does not
 // depend on the fetch implementation.
@@ -248,5 +251,114 @@ describe("issues.eta template", () => {
 
   it("does not leak the GitHub token into the generated HTML", () => {
     expect(html).not.toContain(FAKE_TOKEN);
+  });
+});
+
+// ── Issue #31: issues.html generation + nav link ────────────────────────────
+
+describe("generateSite issues page", () => {
+  const templatesDir = join(process.cwd(), "templates");
+  let tmpDir: string;
+  let outputDir: string;
+  let dataPath: string;
+
+  const siteFixture = {
+    org: ORG,
+    generatedAt: "2026-12-30T12:00:00Z",
+    repos: [
+      {
+        name: "api-service",
+        url: "https://github.com/test-org/api-service",
+        description: "The main API",
+        releases: [
+          {
+            id: 1,
+            repoName: "api-service",
+            repoUrl: "https://github.com/test-org/api-service",
+            tagName: "v1.0.0",
+            name: "Release 1.0.0",
+            body: "Changes",
+            htmlUrl: "https://github.com/test-org/api-service/releases/tag/v1.0.0",
+            publishedAt: "2026-12-29T10:00:00Z",
+            isDraft: false,
+            isPrerelease: false,
+            author: {
+              login: "dev1",
+              avatarUrl: "https://avatars.githubusercontent.com/u/1?v=4",
+              htmlUrl: "https://github.com/dev1",
+            },
+          },
+        ],
+      },
+    ],
+  };
+
+  function freshDir(prefix: string): void {
+    tmpDir = mkdtempSync(join(tmpdir(), prefix));
+    const dataDir = join(tmpDir, "data");
+    mkdirSync(dataDir);
+    outputDir = join(tmpDir, "site");
+    dataPath = join(dataDir, "releases.json");
+    writeFileSync(dataPath, JSON.stringify(siteFixture));
+    writeFileSync(join(dataDir, "users.json"), "{}");
+  }
+
+  afterAll(() => {
+    if (tmpDir) rmSync(tmpDir, { recursive: true, force: true });
+  });
+
+  it("writes issues.html from data/issues.json with each issue embedded", async () => {
+    freshDir("issues-gen-test-");
+    writeFileSync(
+      join(dirname(dataPath), "issues.json"),
+      JSON.stringify({ org: ORG, generatedAt: "2026-12-30T12:00:00Z", issues })
+    );
+    await generateSite({
+      dataPath,
+      outputDir,
+      templatesDir,
+      siteTitle: "Test Changelog",
+      siteUrl: "https://example.com",
+    });
+    const out = join(outputDir, "issues.html");
+    expect(existsSync(out)).toBe(true);
+    const page = readFileSync(out, "utf-8");
+    const m = page.match(/<script[^>]*id="issues-data"[^>]*>([\s\S]*?)<\/script>/);
+    expect(m).not.toBeNull();
+    const data = JSON.parse(m![1]) as Array<Record<string, unknown>>;
+    expect(data).toHaveLength(issues.length);
+    expect(data[0].repoUrl).toBe(`https://github.com/${ORG}/${data[0].repoName}`);
+    expect(page).toMatch(/<a\b[^>]*href="issues\.html"[^>]*class="[^"]*active/);
+  });
+
+  it("still writes an empty issues.html when issues.json is missing", async () => {
+    freshDir("issues-gen-empty-test-");
+    await generateSite({
+      dataPath,
+      outputDir,
+      templatesDir,
+      siteTitle: "Test Changelog",
+      siteUrl: "https://example.com",
+    });
+    const page = readFileSync(join(outputDir, "issues.html"), "utf-8");
+    const m = page.match(/<script[^>]*id="issues-data"[^>]*>([\s\S]*?)<\/script>/);
+    expect(JSON.parse(m![1])).toEqual([]);
+  });
+
+  it("adds an Issues nav link to the index and nested pages", async () => {
+    freshDir("issues-nav-test-");
+    await generateSite({
+      dataPath,
+      outputDir,
+      templatesDir,
+      siteTitle: "Test Changelog",
+      siteUrl: "https://example.com",
+    });
+    const index = readFileSync(join(outputDir, "index.html"), "utf-8");
+    expect(index).toMatch(/<a\b[^>]*href="issues\.html"[^>]*>\s*Issues\s*<\/a>/);
+    const repo = readFileSync(join(outputDir, "api-service", "index.html"), "utf-8");
+    expect(repo).toMatch(/<a\b[^>]*href="\.\.\/issues\.html"[^>]*>\s*Issues\s*<\/a>/);
+    const dev = readFileSync(join(outputDir, "developer", "dev1", "index.html"), "utf-8");
+    expect(dev).toMatch(/<a\b[^>]*href="\.\.\/\.\.\/issues\.html"[^>]*>\s*Issues\s*<\/a>/);
   });
 });
