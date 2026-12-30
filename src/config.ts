@@ -21,6 +21,17 @@ export function getConfig(): Config {
   const token =
     (raw.githubToken as string | undefined) || process.env.GITHUB_TOKEN;
 
+  // Controls whether private-repo issues are published, so fail closed:
+  // only a literal `true` enables it (issue #31).
+  if (
+    raw.includePrivateIssues !== undefined &&
+    typeof raw.includePrivateIssues !== "boolean"
+  ) {
+    console.warn(
+      "config.json: 'includePrivateIssues' must be a boolean; treating it as false"
+    );
+  }
+
   return {
     org: raw.org,
     githubToken: token,
@@ -29,5 +40,6 @@ export function getConfig(): Config {
     siteUrl: (raw.siteUrl as string) || "",
     excludeRepos: (raw.excludeRepos as string[]) || [],
     includeDraftReleases: (raw.includeDraftReleases as boolean) ?? false,
+    includePrivateIssues: raw.includePrivateIssues === true,
   };
 }

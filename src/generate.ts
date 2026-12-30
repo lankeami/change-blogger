@@ -12,7 +12,15 @@ import {
   type ResolveUser,
   type TimeBucket,
 } from "./render.js";
-import type { SiteData, Release, ReleaseCardData, TimeBucketData, DeveloperInfo } from "./types.js";
+import type {
+  SiteData,
+  Release,
+  ReleaseCardData,
+  TimeBucketData,
+  DeveloperInfo,
+  IssuesData,
+  OrgIssue,
+} from "./types.js";
 import { writeFeedFiles } from "./feed.js";
 import { createUserCache, createGithubUserFetcher, type UserFetcher } from "./users.js";
 
@@ -95,6 +103,39 @@ export interface GenerateOptions {
   usersPath?: string;
   /** Fetches GitHub user profiles for uncached logins; omit to build offline. */
   userFetcher?: UserFetcher;
+  /** Where fetched issue data lives; defaults to issues.json next to dataPath (issue #31). */
+  issuesPath?: string;
+  /** Publish private-repo issues found in issues.json. Defaults to false (issue #31). */
+  includePrivateIssues?: boolean;
+}
+
+/**
+ * Read issues.json if present. A missing or unreadable file yields an empty
+ * list so the rest of the site still builds (issue #31). Unless
+ * includePrivate is true, only issues explicitly marked public are kept, so
+ * an issues.json fetched with includePrivateIssues on (or by older code that
+ * did not record isPrivate) never publishes private-repo issues.
+ */
+function loadIssues(issuesPath: string, includePrivate: boolean): OrgIssue[] {
+  if (!existsSync(issuesPath)) return [];
+  let data: Partial<IssuesData> | null;
+  try {
+    data = JSON.parse(readFileSync(issuesPath, "utf-8"));
+  } catch (err) {
+    const reason = err instanceof Error ? err.message : String(err);
+    console.warn(`Could not parse ${issuesPath} (issues.json); rendering no issues: ${reason}`);
+    return [];
+  }
+  const all: OrgIssue[] = Array.isArray(data?.issues) ? data.issues : [];
+  if (includePrivate) return all;
+  const visible = all.filter((issue) => issue?.isPrivate === false);
+  const dropped = all.length - visible.length;
+  if (dropped > 0) {
+    console.warn(
+      `Dropped ${dropped} private or unmarked issue(s) from ${issuesPath}: includePrivateIssues is off. Re-run fetch to refresh issues.json.`,
+    );
+  }
+  return visible;
 }
 
 export async function generateSite(options: GenerateOptions): Promise<void> {
@@ -222,6 +263,22 @@ export async function generateSite(options: GenerateOptions): Promise<void> {
     writeFileSync(join(devDir, "index.html"), devHtml);
   }
 
+  // --- Issues page (issue #31) ---
+  const issuesPath = options.issuesPath ?? join(dirname(dataPath), "issues.json");
+  const issues = loadIssues(issuesPath, options.includePrivateIssues === true);
+  const issuesHtml = renderer.renderPage("issues", {
+    siteTitle,
+    pageTitle: "Issues",
+    basePath: "",
+    org: siteData.org,
+    repos: repoList,
+    developers,
+    generatedAt: siteData.generatedAt,
+    activePage: "issues",
+    issues,
+  });
+  writeFileSync(join(outputDir, "issues.html"), issuesHtml);
+
   // --- Copy stylesheet and static files ---
   const cssSource = join(templatesDir, "style.css");
   copyFileSync(cssSource, join(outputDir, "style.css"));
@@ -239,7 +296,7 @@ export async function generateSite(options: GenerateOptions): Promise<void> {
   writeFeedFiles(siteData, feedConfig, outputDir, renderer);
 
   console.log(
-    `Generated site: index + ${siteData.repos.length} repo pages + feeds → ${outputDir}/`,
+    `Generated site: index + ${siteData.repos.length} repo pages + issues (${issues.length}) + feeds → ${outputDir}/`,
   );
 }
 
@@ -427,6 +484,7 @@ async function main(): Promise<void> {
     siteTitle: config.siteTitle,
     siteUrl: config.siteUrl,
     userFetcher: createGithubUserFetcher(config.githubToken),
+    includePrivateIssues: config.includePrivateIssues,
   });
 }
 

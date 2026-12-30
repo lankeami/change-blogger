@@ -1,7 +1,12 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { getConfig } from "./config.js";
-import { createClient, fetchOrgRepos, fetchRepoReleases } from "./github.js";
+import {
+  buildIssuesData,
+  createClient,
+  fetchOrgRepos,
+  fetchRepoReleases,
+} from "./github.js";
 import type { RepoSummary, SiteData } from "./types.js";
 
 async function main(): Promise<void> {
@@ -56,6 +61,13 @@ async function main(): Promise<void> {
   const outPath = resolve(dataDir, "releases.json");
   writeFileSync(outPath, JSON.stringify(siteData, null, 2));
   console.log(`Wrote ${totalReleases} releases across ${repoSummaries.length} repos to ${outPath}`);
+
+  console.log(`Fetching issues for org ${config.org}...`);
+  const issuesData = await buildIssuesData(octokit, config, siteData.generatedAt);
+
+  const issuesPath = resolve(dataDir, "issues.json");
+  writeFileSync(issuesPath, JSON.stringify(issuesData, null, 2));
+  console.log(`Wrote ${issuesData.issues.length} issues to ${issuesPath}`);
 }
 
 main().catch((err) => {

@@ -1,0 +1,263 @@
+<%
+  var org = it.org || "";
+  var compact = (it.issues || []).map(function (i) {
+    return {
+      repoName: i.repoName,
+      repoUrl: i.repoUrl || ("https://github.com/" + encodeURIComponent(org) + "/" + encodeURIComponent(i.repoName)),
+      number: i.number,
+      title: i.title,
+      htmlUrl: i.htmlUrl,
+      state: i.state,
+      author: i.author || "",
+      assignees: i.assignees || [],
+      labels: i.labels || [],
+      createdAt: i.createdAt,
+      closedAt: i.closedAt || null
+    };
+  });
+  var issuesJson = JSON.stringify(compact)
+    .split("<").join("\\u003c")
+    .split(">").join("\\u003e")
+    .split("&").join("\\u0026")
+    .split(String.fromCharCode(0x2028)).join("\\u2028")
+    .split(String.fromCharCode(0x2029)).join("\\u2029");
+%>
+<div class="issues-page">
+  <h1 class="page-title">Issues</h1>
+  <p class="issues-summary"><span id="issues-count"><%= compact.length %></span> issues across <%= org %></p>
+
+  <form class="issues-filters" id="issues-filters" onsubmit="return false">
+    <label>Search <input type="search" id="filter-search" placeholder="Title, #number, repo"></label>
+    <label>Repo <select id="filter-repo"><option value="">All</option></select></label>
+    <label>State
+      <select id="filter-state">
+        <option value="">All</option>
+        <option value="open">Open</option>
+        <option value="closed">Closed</option>
+      </select>
+    </label>
+    <label>Author <select id="filter-author"><option value="">All</option></select></label>
+    <label>Assignee <select id="filter-assignee"><option value="">All</option></select></label>
+    <label>Label <select id="filter-label"><option value="">All</option></select></label>
+    <label>Created from <input type="date" id="filter-created-from"></label>
+    <label>Created to <input type="date" id="filter-created-to"></label>
+    <label>Closed from <input type="date" id="filter-closed-from"></label>
+    <label>Closed to <input type="date" id="filter-closed-to"></label>
+    <button type="button" id="filter-reset">Reset</button>
+  </form>
+
+  <div class="issues-table-wrap">
+    <table class="issues-table" id="issues-table">
+      <thead>
+        <tr>
+          <th data-sort="repoName" aria-sort="none">Repo</th>
+          <th data-sort="number" aria-sort="none">#</th>
+          <th data-sort="title" aria-sort="none">Title</th>
+          <th data-sort="author" aria-sort="none">Author</th>
+          <th data-sort="assignees" aria-sort="none">Assignees</th>
+          <th data-sort="labels" aria-sort="none">Labels</th>
+          <th data-sort="state" aria-sort="none">State</th>
+          <th data-sort="createdAt" aria-sort="none">Created</th>
+          <th data-sort="closedAt" aria-sort="none">Closed</th>
+        </tr>
+      </thead>
+      <tbody id="issues-tbody"></tbody>
+    </table>
+  </div>
+
+  <div class="issues-pagination">
+    <button type="button" id="page-prev">Previous</button>
+    <span id="page-info"></span>
+    <button type="button" id="page-next">Next</button>
+    <label>Per page
+      <select id="page-size">
+        <option value="25">25</option>
+        <option value="50" selected>50</option>
+        <option value="100">100</option>
+        <option value="250">250</option>
+      </select>
+    </label>
+  </div>
+
+  <template id="issue-row-template">
+    <tr>
+      <td class="col-repo"><a class="issue-repo-link" target="_blank" rel="noopener noreferrer"></a></td>
+      <td class="col-number"></td>
+      <td class="col-title"><a class="issue-title-link" target="_blank" rel="noopener noreferrer"></a></td>
+      <td class="col-author"></td>
+      <td class="col-assignees"></td>
+      <td class="col-labels"></td>
+      <td class="col-state"></td>
+      <td class="col-created"></td>
+      <td class="col-closed"></td>
+    </tr>
+  </template>
+
+  <script type="application/json" id="issues-data"><%~ issuesJson %></script>
+  <script>
+  (function () {
+    var issues = JSON.parse(document.getElementById("issues-data").textContent || "[]");
+    var $ = function (id) { return document.getElementById(id); };
+    var tbody = $("issues-tbody");
+    var rowTpl = $("issue-row-template");
+    var headers = document.querySelectorAll("#issues-table th[data-sort]");
+    var SORT_KEYS = {};
+    headers.forEach(function (th) { SORT_KEYS[th.dataset.sort] = 1; });
+
+    var FILTERS = {
+      q: "filter-search", repo: "filter-repo", state: "filter-state",
+      author: "filter-author", assignee: "filter-assignee", label: "filter-label",
+      cf: "filter-created-from", ct: "filter-created-to",
+      xf: "filter-closed-from", xt: "filter-closed-to"
+    };
+    var state = { sort: "createdAt", dir: "desc", page: 1, size: 50 };
+
+    // Issue and repo links always come from GitHub; anything else is suspect.
+    function safeUrl(u) { return /^https:\/\/github\.com\//.test(u || "") ? u : "#"; }
+    function day(iso) { return iso ? String(iso).slice(0, 10) : ""; }
+
+    function fillSelect(id, values) {
+      var sel = $(id);
+      values.sort(function (a, b) { return a.localeCompare(b); }).forEach(function (v) {
+        var o = document.createElement("option");
+        o.value = v; o.textContent = v; sel.appendChild(o);
+      });
+    }
+    function uniq(fn) {
+      var s = {};
+      issues.forEach(function (i) { [].concat(fn(i)).forEach(function (v) { if (v) s[v] = 1; }); });
+      return Object.keys(s);
+    }
+    fillSelect("filter-repo", uniq(function (i) { return i.repoName; }));
+    fillSelect("filter-author", uniq(function (i) { return i.author; }));
+    fillSelect("filter-assignee", uniq(function (i) { return i.assignees; }));
+    fillSelect("filter-label", uniq(function (i) { return i.labels; }));
+
+    function readUrl() {
+      var p = new URLSearchParams(location.search);
+      Object.keys(FILTERS).forEach(function (k) { if (p.has(k)) $(FILTERS[k]).value = p.get(k); });
+      if (SORT_KEYS.hasOwnProperty(p.get("sort"))) state.sort = p.get("sort");
+      if (p.get("dir") === "asc" || p.get("dir") === "desc") state.dir = p.get("dir");
+      state.page = Math.max(1, parseInt(p.get("page"), 10) || 1);
+      var size = parseInt(p.get("size"), 10);
+      if (size && $("page-size").querySelector('option[value="' + size + '"]')) state.size = size;
+      $("page-size").value = String(state.size);
+    }
+    function writeUrl() {
+      var p = new URLSearchParams();
+      Object.keys(FILTERS).forEach(function (k) { var v = $(FILTERS[k]).value; if (v) p.set(k, v); });
+      p.set("sort", state.sort); p.set("dir", state.dir);
+      if (state.page > 1) p.set("page", String(state.page));
+      if (state.size !== 50) p.set("size", String(state.size));
+      history.replaceState(null, "", "?" + p.toString());
+    }
+
+    function matches(i, f) {
+      if (f.repo && i.repoName !== f.repo) return false;
+      if (f.state && i.state !== f.state) return false;
+      if (f.author && i.author !== f.author) return false;
+      if (f.assignee && i.assignees.indexOf(f.assignee) < 0) return false;
+      if (f.label && i.labels.indexOf(f.label) < 0) return false;
+      var c = day(i.createdAt), x = day(i.closedAt);
+      if (f.cf && c < f.cf) return false;
+      if (f.ct && c > f.ct) return false;
+      if ((f.xf || f.xt) && !x) return false;
+      if (f.xf && x < f.xf) return false;
+      if (f.xt && x > f.xt) return false;
+      if (f.q) {
+        var hay = (i.title + " #" + i.number + " " + i.repoName + " " + i.author + " " +
+          i.labels.join(" ") + " " + i.assignees.join(" ")).toLowerCase();
+        if (hay.indexOf(f.q.toLowerCase()) < 0) return false;
+      }
+      return true;
+    }
+    function sortVal(i, key) {
+      var v = i[key];
+      if (Array.isArray(v)) return v.join(", ").toLowerCase();
+      if (typeof v === "string") return v.toLowerCase();
+      return v == null ? "" : v;
+    }
+
+    function rowFor(i) {
+      var tr = rowTpl.content.firstElementChild.cloneNode(true);
+      var repo = tr.querySelector(".issue-repo-link");
+      repo.href = safeUrl(i.repoUrl); repo.textContent = i.repoName;
+      var title = tr.querySelector(".issue-title-link");
+      title.href = safeUrl(i.htmlUrl); title.textContent = i.title;
+      tr.querySelector(".col-number").textContent = "#" + i.number;
+      tr.querySelector(".col-author").textContent = i.author;
+      tr.querySelector(".col-assignees").textContent = i.assignees.join(", ");
+      var labels = tr.querySelector(".col-labels");
+      i.labels.forEach(function (l) {
+        var s = document.createElement("span");
+        s.className = "issue-label"; s.textContent = l; labels.appendChild(s);
+      });
+      var st = tr.querySelector(".col-state");
+      st.textContent = i.state; st.className += " issue-state-" + (i.state === "closed" ? "closed" : "open");
+      tr.querySelector(".col-created").textContent = day(i.createdAt);
+      tr.querySelector(".col-closed").textContent = day(i.closedAt);
+      return tr;
+    }
+
+    function render() {
+      var f = {};
+      Object.keys(FILTERS).forEach(function (k) { f[k] = $(FILTERS[k]).value.trim(); });
+      var rows = issues.filter(function (i) { return matches(i, f); });
+      var mul = state.dir === "asc" ? 1 : -1, key = state.sort;
+      rows.sort(function (a, b) {
+        var va = sortVal(a, key), vb = sortVal(b, key);
+        if (va === vb) return 0;
+        if (va === "") return 1;
+        if (vb === "") return -1;
+        return va < vb ? -mul : mul;
+      });
+      var pages = Math.max(1, Math.ceil(rows.length / state.size));
+      if (state.page > pages) state.page = pages;
+      var start = (state.page - 1) * state.size;
+      var frag = document.createDocumentFragment();
+      rows.slice(start, start + state.size).forEach(function (i) { frag.appendChild(rowFor(i)); });
+      tbody.replaceChildren(frag);
+      $("issues-count").textContent = String(rows.length);
+      $("page-info").textContent = rows.length
+        ? "Page " + state.page + " of " + pages + " (" + (start + 1) + "–" +
+          Math.min(start + state.size, rows.length) + " of " + rows.length + ")"
+        : "No matching issues";
+      $("page-prev").disabled = state.page <= 1;
+      $("page-next").disabled = state.page >= pages;
+      headers.forEach(function (th) {
+        th.setAttribute("aria-sort", th.dataset.sort === key ? (state.dir === "asc" ? "ascending" : "descending") : "none");
+      });
+      writeUrl();
+    }
+
+    var timer;
+    Object.keys(FILTERS).forEach(function (k) {
+      var el = $(FILTERS[k]);
+      el.addEventListener(el.type === "search" ? "input" : "change", function () {
+        clearTimeout(timer);
+        timer = setTimeout(function () { state.page = 1; render(); }, el.type === "search" ? 150 : 0);
+      });
+    });
+    $("filter-reset").addEventListener("click", function () {
+      Object.keys(FILTERS).forEach(function (k) { $(FILTERS[k]).value = ""; });
+      state.page = 1; render();
+    });
+    headers.forEach(function (th) {
+      th.addEventListener("click", function () {
+        var key = th.dataset.sort;
+        if (state.sort === key) state.dir = state.dir === "asc" ? "desc" : "asc";
+        else { state.sort = key; state.dir = "asc"; }
+        state.page = 1; render();
+      });
+    });
+    $("page-prev").addEventListener("click", function () { state.page--; render(); });
+    $("page-next").addEventListener("click", function () { state.page++; render(); });
+    $("page-size").addEventListener("change", function () {
+      state.size = parseInt($("page-size").value, 10) || 50; state.page = 1; render();
+    });
+
+    readUrl();
+    render();
+  })();
+  </script>
+</div>

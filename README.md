@@ -36,7 +36,8 @@ Edit `config.json` and add your token:
   "siteTitle": "Changelog",
   "siteUrl": "https://your-org.github.io/change-blogger",
   "excludeRepos": [],
-  "includeDraftReleases": false
+  "includeDraftReleases": false,
+  "includePrivateIssues": false
 }
 ```
 
@@ -55,7 +56,34 @@ npm run build
 npm run fetch
 ```
 
-This writes release data to `data/releases.json`.
+This writes release data to `data/releases.json` and issue data to `data/issues.json`.
+
+### 5. Build & Serve the Site
+
+```sh
+make site    # build, fetch, and generate into site/
+make serve   # serve site/ at http://localhost:8000
+```
+
+## Issues Page
+
+The generated site includes `site/issues.html`, linked from the **Issues** item in the site navigation. It lists every issue (open and closed, pull requests excluded) across the org's repositories in one table:
+
+- **Columns:** repo, number, title, author, assignees, labels, state, created and closed dates.
+- **Links:** each issue title links out to the issue on GitHub, and each repo name links out to the repo on GitHub.
+- **Sort:** click any column header to sort ascending/descending.
+- **Filter:** free-text search plus repo, state, author, assignee, label, and created/closed date-range filters.
+- **Pagination:** 25, 50, 100, or 250 rows per page.
+
+Issue data comes from `data/issues.json`, written by `npm run fetch` (or `make fetch`). If that file is missing, the page renders with an empty table.
+
+### Private repos
+
+By default, issues from private repos are skipped. Set `includePrivateIssues` to `true` in `config.json` to include them.
+
+**Note:** the generated site is static HTML. With `includePrivateIssues` enabled, titles, labels, authors, and assignees of private repo issues are embedded in `issues.html` and visible to anyone who can access the published site. Only enable it when the site is hosted somewhere restricted to people allowed to see those repos.
+
+`generate` re-checks the flag too: when `includePrivateIssues` is off, it drops any private-repo issue still in `data/issues.json` (for example, one left over from an earlier fetch run with the flag on) and logs a warning.
 
 ## Config Options
 
@@ -68,6 +96,7 @@ This writes release data to `data/releases.json`.
 | `siteUrl` | No | `""` | Base URL for the site |
 | `excludeRepos` | No | `[]` | Repos to skip |
 | `includeDraftReleases` | No | `false` | Include draft releases |
+| `includePrivateIssues` | No | `false` | Include issues from private repos on the issues page |
 
 ## License
 

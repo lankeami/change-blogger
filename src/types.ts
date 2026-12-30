@@ -38,6 +38,8 @@ export interface Config {
   siteUrl: string;
   excludeRepos?: string[];
   includeDraftReleases?: boolean;
+  /** Include issues from private repos on the issues page (issue #31). */
+  includePrivateIssues?: boolean;
 }
 
 export interface ReleaseCardData {
@@ -68,4 +70,43 @@ export interface DeveloperInfo {
   name: string | null;
   avatarUrl: string;
   htmlUrl: string;
+}
+
+/**
+ * An issue from any repo in the org, for the issues page (issue #31).
+ *
+ * stateReason, updatedAt and commentCount are not shown by issues.eta (it
+ * drops them from the embedded payload). They are kept in issues.json on
+ * purpose, as raw data for future columns and other consumers of the file.
+ */
+export interface OrgIssue {
+  repoName: string;
+  /** Link out to the repository on GitHub. */
+  repoUrl: string;
+  /**
+   * Whether the issue's repo is private. generate re-checks this against
+   * includePrivateIssues so a stale issues.json cannot leak private issues.
+   */
+  isPrivate: boolean;
+  number: number;
+  title: string;
+  /** Link out to the issue on GitHub. */
+  htmlUrl: string;
+  state: "open" | "closed";
+  stateReason: string | null;
+  author: string;
+  assignees: string[];
+  labels: string[];
+  createdAt: string;
+  /** null while the issue is open. */
+  closedAt: string | null;
+  updatedAt: string;
+  commentCount: number;
+}
+
+/** Issue data written to data/issues.json by fetch (issue #31). */
+export interface IssuesData {
+  org: string;
+  generatedAt: string;
+  issues: OrgIssue[];
 }
