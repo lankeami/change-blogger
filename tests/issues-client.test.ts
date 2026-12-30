@@ -204,4 +204,11 @@ describe("issues table client script", () => {
     expect(rows()).toHaveLength(10);
     expect($("page-info").textContent).toContain("Page 2 of 2");
   });
+
+  it("ignores an unknown sort key from the URL and keeps the default", () => {
+    const { titles, th, window } = boot(base, "?sort=foo&dir=asc");
+    expect(th("createdAt").getAttribute("aria-sort")).toBe("ascending");
+    expect(titles()).toEqual(["Dark mode toggle", "Crash on startup", "Bad link"]);
+    expect(new URLSearchParams(window.location.search).get("sort")).toBe("createdAt");
+  });
 });
